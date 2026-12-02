@@ -494,6 +494,7 @@
         d.ghost.src = item.src;
         d.ghost.className = "drag-ghost";
         document.body.append(d.ghost);
+        document.body.classList.toggle("dragging-item", true);
       }
       d.ghost.style.left = ev.clientX + "px";
       d.ghost.style.top = ev.clientY + "px";
@@ -508,6 +509,7 @@
       state.hint = null;
       if (d.ghost) {
         d.ghost.remove();
+        document.body.classList.toggle("dragging-item", false);
         suppressTrayClick = true;
         setTimeout(() => (suppressTrayClick = false), 0);
         const cell = ev.type === "pointerup" ? cellUnder(ev) : null;
@@ -581,6 +583,7 @@
     const d = state.drag;
     if (d && d.pointerId === e.pointerId) {
       if (!d.moved && Math.hypot(px - d.sx, py - d.sy) < 5) return;
+      if (!d.moved) document.body.classList.toggle("dragging-item", true);
       d.moved = true;
       d.px = px + d.ox;
       d.py = py + d.oy;
@@ -607,6 +610,7 @@
     if (!d || d.pointerId !== e.pointerId) return;
     state.drag = null;
     state.hint = null;
+    document.body.classList.toggle("dragging-item", false);
     canvas.style.cursor = "default";
     if (!d.moved) {
       if (!cancelled) state.selected = state.selected === d.item.id ? null : d.item.id;
@@ -829,6 +833,54 @@
   const setPanel = (open) => document.body.classList.toggle("panel-closed", !open);
   $("closePanel").addEventListener("click", () => setPanel(false));
   $("openPanel").addEventListener("click", () => setPanel(true));
+
+  // Drag the panel by its header. Until it is moved it keeps its CSS position.
+  const panel = $("panel");
+  let panelMoved = false;
+
+  function movePanelTo(left, top) {
+    const w = panel.offsetWidth;
+    const h = panel.offsetHeight;
+    left = Math.max(8, Math.min(window.innerWidth - w - 8, left));
+    top = Math.max(8, Math.min(window.innerHeight - h - 8, top));
+    Object.assign(panel.style, { left: left + "px", top: top + "px", right: "auto", bottom: "auto", width: w + "px" });
+    panelMoved = true;
+  }
+
+  $("panelHead").addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || e.target.closest("button, a")) return;
+    const head = e.currentTarget;
+    const box = panel.getBoundingClientRect();
+    const dx = e.clientX - box.left;
+    const dy = e.clientY - box.top;
+    head.setPointerCapture(e.pointerId);
+    panel.classList.add("is-moving");
+    const move = (ev) => movePanelTo(ev.clientX - dx, ev.clientY - dy);
+    const end = () => {
+      panel.classList.remove("is-moving");
+      head.removeEventListener("pointermove", move);
+      head.removeEventListener("pointerup", end);
+      head.removeEventListener("pointercancel", end);
+    };
+    head.addEventListener("pointermove", move);
+    head.addEventListener("pointerup", end);
+    head.addEventListener("pointercancel", end);
+    e.preventDefault();
+  });
+
+  let lastWidth = window.innerWidth;
+  window.addEventListener("resize", () => {
+    if (!panelMoved) return;
+    if (window.innerWidth !== lastWidth) {
+      // The layout may have switched between sidebar and bottom sheet: go back to the default spot.
+      panel.removeAttribute("style");
+      panelMoved = false;
+    } else {
+      const box = panel.getBoundingClientRect();
+      movePanelTo(box.left, box.top);
+    }
+    lastWidth = window.innerWidth;
+  });
 
   // ---------- Boot ----------
 
