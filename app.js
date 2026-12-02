@@ -12,6 +12,7 @@
   const FONT = 'Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
   const INK = "#000";
   const LINE = "#dcdcdc";
+  const IMAGE_EXT = /\.(png|svg|jpe?g|jfif|webp|gif|avif|bmp|ico)$/i;
   const EXPORT_LONG_SIDE = 3000; // px, minimum long side of a saved image
   const DOCK_MIN_WIDTH = 900; // from this window width the panel sits beside the grid
   const PANEL_SPACE = 316; // panel width + its margin
@@ -411,10 +412,12 @@
     const problems = [];
     let target = dropCell;
     for (const file of files) {
-      const isPng = file.type === "image/png" || /\.png$/i.test(file.name);
+      // Any image the browser can decode is accepted; whether it really decodes is
+      // checked when it loads below.
       const isSvg = file.type === "image/svg+xml" || /\.svg$/i.test(file.name);
-      if (!isPng && !isSvg) {
-        problems.push(`${file.name}: only PNG and SVG are supported`);
+      const isImage = isSvg || file.type.startsWith("image/") || IMAGE_EXT.test(file.name);
+      if (!isImage) {
+        problems.push(`${file.name}: not an image file`);
         continue;
       }
       if (file.size > MAX_BYTES) {
@@ -433,7 +436,7 @@
           target = firstFreeCell();
         }
       } catch {
-        problems.push(`${file.name}: could not be read as an image`);
+        problems.push(`${file.name}: this browser cannot display that image`);
       }
     }
     changed();

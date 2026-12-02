@@ -3,7 +3,7 @@
 A static, full-screen x/y grid you can drop images onto and save as a PNG.
 
 - Grid from 2×2 up to 40×40, one image per unit, drag to move (dropping on a taken unit swaps the two)
-- PNG and SVG uploads, 5 MB max each
+- Image uploads in any format the browser can show (PNG, SVG, JPEG, WebP, GIF, AVIF, ...), 5 MB max each, always fitted inside one unit
 - Editable axis labels (click a label on the grid, or use the panel)
 - "Save image" exports the grid exactly as it is laid out on screen, at higher resolution
 

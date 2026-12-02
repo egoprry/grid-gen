@@ -1,6 +1,6 @@
 // Rebuilds preload-images/manifest.js from the files in preload-images/.
 //   node scripts/build-manifest.mjs
-// New PNG/SVG files are added to the tray. Entries you have already given a
+// New image files are added to the tray. Entries you have already given a
 // grid position ({ "file": ..., "x": ..., "y": ... }) keep it. Entries whose
 // file no longer exists are dropped.
 import { readdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
@@ -11,7 +11,7 @@ const dir = join(dirname(fileURLToPath(import.meta.url)), "..", "preload-images"
 const manifestPath = join(dir, "manifest.js");
 
 const files = readdirSync(dir)
-  .filter((f) => /\.(png|svg)$/i.test(f))
+  .filter((f) => /\.(png|svg|jpe?g|jfif|webp|gif|avif|bmp|ico)$/i.test(f))
   .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
 
 const placed = new Map();
