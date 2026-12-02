@@ -1,0 +1,21 @@
+repo: https://github.com/egoprry/grid-gen (already setup)
+I've also set up folder 'preload-images' for the images I want to preload into image upload elements for grid testing
+project goals:
+- static site with full screen editable x/y axis that works as grid layout and allows dragging and dropping of png images that are movable within 1 unit of the grid which can be increased from 2x2 up to a reasonable (40x40) size.
+floating right sidebar which can be minimized and brought up for adding new elements, saving an image of the grid, managing the grid size, resetting the grid (should provide warning)
+- two elements cannot occupy the same grid unit at the same time
+- the grid should have clearly defined units and lines both horizontally and vertically (nothing too overt)
+- the grid should be good looking but keep colors high contrast, black and white, occasional dark grey, use modern minimalist and clean easy to read and popular font.
+- Add X (twitter) link and github link. 
+- y axis text is sideways, rotated -90 degrees
+- background watermark, 'foo-bar' for now, very subtle.
+- make sure downloading images preserves the grid layout and presents the grid exactly as it appears.
+- not sure the best way to handle responsiveness and layout adjustments, I want you to use your best judgement.
+- mobile support
+- edit the name of x and y axis labels
+- png upload support
+- svg upload support
+- image uploads limited to 5 mb and they should never occupy more than 1 unit of the grid
+- support for deleting uploaded images from the grid
+- support for moving images within the grid by dragging and dropping
+- support that allows me to preload images onto the grid and into image upload elements
