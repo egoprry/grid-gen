@@ -7,12 +7,14 @@
   const MAX_SIZE = 40;
   const MAX_BYTES = 5 * 1024 * 1024;
   const DEFAULTS = { cols: 10, rows: 10, xLabel: "X axis", yLabel: "Y axis" };
-  const WATERMARK = "foo-bar";
+  const WATERMARK = "@egoprry";
   const PRELOAD_DIR = "preload-images/";
   const FONT = 'Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
   const INK = "#000";
   const LINE = "#dcdcdc";
   const EXPORT_LONG_SIDE = 3000; // px, minimum long side of a saved image
+  const DOCK_MIN_WIDTH = 900; // from this window width the panel sits beside the grid
+  const PANEL_SPACE = 316; // panel width + its margin
 
   // ---------- State ----------
 
@@ -29,6 +31,7 @@
     drag: null, // { item, sx, sy, px, py, moved }
     hint: null, // { x, y, occupied } drop target
     editing: null, // "x" | "y"
+    panelMoved: false, // the user dragged the panel, so it floats instead of docking
   };
   let nextId = 1;
   let loadToken = 0;
@@ -49,9 +52,27 @@
     const pad = compact ? 14 : 28;
     const gutter = compact ? 48 : 56;
     const font = compact ? 13 : 15;
-    const gw = Math.max(40, W - gutter - pad);
-    const gh = Math.max(40, H - gutter - pad);
-    return { W, H, pad, gutter, font, gx: gutter, gy: pad, gw, gh, cw: gw / state.cols, ch: gh / state.rows };
+    // Units are always square: the grid grows to the largest size that fits the free
+    // area (next to the panel when it is docked) and is centred in it.
+    const availW = Math.max(40, W - dockWidth(W) - gutter - pad);
+    const availH = Math.max(40, H - gutter - pad);
+    const cell = Math.min(availW / state.cols, availH / state.rows);
+    const gw = cell * state.cols;
+    const gh = cell * state.rows;
+    const gx = gutter + (availW - gw) / 2;
+    const gy = pad + (availH - gh) / 2;
+    return { W, H, pad, gutter, font, gx, gy, gw, gh, cw: cell, ch: cell };
+  }
+
+  function dockWidth(W) {
+    const open = !document.body.classList.contains("panel-closed");
+    return W >= DOCK_MIN_WIDTH && open && !state.panelMoved ? PANEL_SPACE : 0;
+  }
+
+  // The saved image is the grid with its labels and margins, without the empty
+  // screen space around it, so it looks the same whatever the window shape.
+  function exportLayout(L) {
+    return { ...L, W: L.gutter + L.gw + L.pad, H: L.pad + L.gh + L.gutter, gx: L.gutter, gy: L.pad };
   }
 
   function viewSize() {
@@ -98,15 +119,20 @@
   }
 
   function drawImageInCell(c, item, r, cx, cy) {
-    const inset = Math.min(r.w, r.h) * 0.08;
+    // Fill the unit as far as the image's shape allows, leaving a hairline of air.
+    const inset = Math.max(1, Math.min(r.w, r.h) * 0.03);
     const bw = r.w - inset * 2;
     const bh = r.h - inset * 2;
-    const iw = item.img.naturalWidth || 300;
-    const ih = item.img.naturalHeight || 300;
+    const crop = item.crop;
+    const iw = crop ? crop.sw : item.img.naturalWidth || 300;
+    const ih = crop ? crop.sh : item.img.naturalHeight || 300;
     const s = Math.min(bw / iw, bh / ih);
     const w = iw * s;
     const h = ih * s;
-    c.drawImage(item.img, (cx ?? r.left + r.w / 2) - w / 2, (cy ?? r.top + r.h / 2) - h / 2, w, h);
+    const dx = (cx ?? r.left + r.w / 2) - w / 2;
+    const dy = (cy ?? r.top + r.h / 2) - h / 2;
+    if (crop) c.drawImage(item.img, crop.sx, crop.sy, crop.sw, crop.sh, dx, dy, w, h);
+    else c.drawImage(item.img, dx, dy, w, h);
   }
 
   // Draws the whole board. `scale` is device pixels per CSS pixel. With
@@ -197,7 +223,7 @@
     c.textAlign = "center";
     c.textBaseline = "middle";
     const xc = { x: L.gx + L.gw / 2, y: L.gy + L.gh + axis + (L.gutter - axis) / 2 };
-    const yc = { x: (L.gx - axis) / 2, y: L.gy + L.gh / 2 };
+    const yc = { x: L.gx - axis - (L.gutter - axis) / 2, y: L.gy + L.gh / 2 };
     const label = (axisName, text, maxWidth) => {
       const empty = !text.trim();
       if (state.editing === axisName && !forExport) return 60;
@@ -211,13 +237,13 @@
 
     c.save();
     c.translate(xc.x, xc.y);
-    const xw = label("x", state.xLabel, L.gw - 96);
+    const xw = label("x", state.xLabel, L.gw);
     c.restore();
 
     c.save();
     c.translate(yc.x, yc.y);
     c.rotate(-Math.PI / 2);
-    const yw = label("y", state.yLabel, L.gh - 16);
+    const yw = label("y", state.yLabel, L.gh);
     c.restore();
 
     if (!forExport) {
@@ -289,8 +315,48 @@
     });
   }
 
+  // Bounding box of the visible (non-transparent) pixels, so empty margins inside an
+  // image file do not shrink it on the grid. Returns null when there is nothing to trim.
+  function visibleBounds(img) {
+    const iw = img.naturalWidth;
+    const ih = img.naturalHeight;
+    if (!iw || !ih) return null;
+    const k = Math.min(1, 256 / Math.max(iw, ih));
+    const w = Math.max(1, Math.round(iw * k));
+    const h = Math.max(1, Math.round(ih * k));
+    const probe = document.createElement("canvas");
+    probe.width = w;
+    probe.height = h;
+    const pc = probe.getContext("2d", { willReadFrequently: true });
+    let data;
+    try {
+      pc.drawImage(img, 0, 0, w, h);
+      data = pc.getImageData(0, 0, w, h).data;
+    } catch {
+      return null;
+    }
+    let x0 = w, y0 = h, x1 = -1, y1 = -1;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if (data[(y * w + x) * 4 + 3] > 8) {
+          if (x < x0) x0 = x;
+          if (x > x1) x1 = x;
+          if (y < y0) y0 = y;
+          if (y > y1) y1 = y;
+        }
+      }
+    }
+    if (x1 < 0) return null;
+    const sx = Math.max(0, Math.floor((x0 - 1) / k));
+    const sy = Math.max(0, Math.floor((y0 - 1) / k));
+    const ex = Math.min(iw, Math.ceil((x1 + 2) / k));
+    const ey = Math.min(ih, Math.ceil((y1 + 2) / k));
+    if (sx === 0 && sy === 0 && ex === iw && ey === ih) return null;
+    return { sx, sy, sw: ex - sx, sh: ey - sy };
+  }
+
   function addItem(name, src, img) {
-    const item = { id: nextId++, name, src, img, x: null, y: null };
+    const item = { id: nextId++, name, src, img, crop: visibleBounds(img), x: null, y: null };
     state.items.push(item);
     return item;
   }
@@ -701,7 +767,7 @@
     labelEdit.value = state[labelKey[axis]];
     labelEdit.placeholder = axis === "x" ? "X axis label" : "Y axis label";
     labelEdit.classList.toggle("is-y", axis === "y");
-    labelEdit.style.width = Math.min(axis === "x" ? L.gw - 96 : L.gh - 16, 300) + "px";
+    labelEdit.style.width = Math.max(120, Math.min(axis === "x" ? L.gw : L.gh, 300)) + "px";
     labelEdit.style.fontSize = L.font + "px";
     labelEdit.style.left = canvas.offsetLeft + box.cx + "px";
     labelEdit.style.top = canvas.offsetTop + box.cy + "px";
@@ -774,15 +840,16 @@
     if (state.editing) commitLabelEdit(false);
     const { W, H } = viewSize();
     const dpr = window.devicePixelRatio || 1;
-    const longSide = Math.max(W, H);
+    const E = exportLayout(layout(W, H));
+    const longSide = Math.max(E.W, E.H);
     const scale = Math.min(Math.max(dpr, 2, EXPORT_LONG_SIDE / longSide), 8000 / longSide);
     try {
       if (document.fonts?.ready) await document.fonts.ready;
       const out = document.createElement("canvas");
-      out.width = Math.round(W * scale);
-      out.height = Math.round(H * scale);
-      // Same draw routine and same layout as the screen, only at a higher pixel density.
-      draw(out.getContext("2d"), layout(W, H), scale, true);
+      out.width = Math.round(E.W * scale);
+      out.height = Math.round(E.H * scale);
+      // Same draw routine and same grid geometry as the screen, at a higher pixel density.
+      draw(out.getContext("2d"), E, scale, true);
       const blob = await new Promise((resolve) => out.toBlob(resolve, "image/png"));
       if (!blob) throw new Error("No image data");
       const a = document.createElement("a");
@@ -830,13 +897,15 @@
 
   // ---------- Panel ----------
 
-  const setPanel = (open) => document.body.classList.toggle("panel-closed", !open);
+  const setPanel = (open) => {
+    document.body.classList.toggle("panel-closed", !open);
+    render();
+  };
   $("closePanel").addEventListener("click", () => setPanel(false));
   $("openPanel").addEventListener("click", () => setPanel(true));
 
   // Drag the panel by its header. Until it is moved it keeps its CSS position.
   const panel = $("panel");
-  let panelMoved = false;
 
   function movePanelTo(left, top) {
     const w = panel.offsetWidth;
@@ -844,8 +913,21 @@
     left = Math.max(8, Math.min(window.innerWidth - w - 8, left));
     top = Math.max(8, Math.min(window.innerHeight - h - 8, top));
     Object.assign(panel.style, { left: left + "px", top: top + "px", right: "auto", bottom: "auto", width: w + "px" });
-    panelMoved = true;
+    if (!state.panelMoved) {
+      state.panelMoved = true;
+      render();
+    }
   }
+
+  function dockPanel() {
+    panel.removeAttribute("style");
+    state.panelMoved = false;
+    render();
+  }
+  // Double-click the header to send a moved panel back to its place.
+  $("panelHead").addEventListener("dblclick", (e) => {
+    if (!e.target.closest("button, a")) dockPanel();
+  });
 
   $("panelHead").addEventListener("pointerdown", (e) => {
     if (e.button !== 0 || e.target.closest("button, a")) return;
@@ -870,11 +952,10 @@
 
   let lastWidth = window.innerWidth;
   window.addEventListener("resize", () => {
-    if (!panelMoved) return;
+    if (!state.panelMoved) return;
     if (window.innerWidth !== lastWidth) {
       // The layout may have switched between sidebar and bottom sheet: go back to the default spot.
-      panel.removeAttribute("style");
-      panelMoved = false;
+      dockPanel();
     } else {
       const box = panel.getBoundingClientRect();
       movePanelTo(box.left, box.top);
@@ -894,5 +975,5 @@
   reset();
 
   // Small hook for tests and tinkering in the console.
-  window.gridGen = { state, saveImage, setSize, render };
+  window.gridGen = { state, saveImage, setSize, render, layout: currentLayout };
 })();

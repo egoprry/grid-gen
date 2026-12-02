@@ -3,7 +3,7 @@
 //   { "file": "file.png", "x": 1, "y": 1 } -> starts on the grid (1-based, from the bottom-left)
 // Keep the list valid JSON (double quotes, no trailing comma).
 window.GRID_PRELOAD = [
-  {"file":"head_01.png","x":2,"y":9},
+  {"file":"njf_head.png","x":9,"y":9},
   {"file":"head_02.png","x":4,"y":6},
   {"file":"head_03.png","x":6,"y":4},
   {"file":"head_04.png","x":3,"y":2},
@@ -33,5 +33,12 @@ window.GRID_PRELOAD = [
   "head_28.png",
   "head_29.png",
   "head_30.png",
-  "head_31.png"
+  "head_31.png",
+  "sneako_head.png",
+  "ian_carrol.png",
+  "jshields_head.png",
+  "ugly.png",
+  "nobtches.png",
+  "loomer.png",
+  "fokis.png"
 ];
