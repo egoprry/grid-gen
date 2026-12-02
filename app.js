@@ -163,7 +163,7 @@
     c.rect(L.gx, L.gy, L.gw, L.gh);
     c.clip();
     fitFont(c, WATERMARK, 800, L.gh * 0.4, L.gw * 0.78);
-    c.fillStyle = "rgba(0, 0, 0, 0.035)";
+    c.fillStyle = "rgba(0, 0, 0, 0.02)";
     c.textAlign = "center";
     c.textBaseline = "middle";
     c.fillText(WATERMARK, L.gx + L.gw / 2, L.gy + L.gh / 2);
